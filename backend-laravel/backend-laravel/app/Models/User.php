@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 
 class User extends Authenticatable
 {
@@ -19,7 +20,7 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
-        'role', // <--- Добавили role сюда
+        'role',
     ];
 
     /**
@@ -45,14 +46,24 @@ class User extends Authenticatable
         ];
     }
 
-    // Методы для проверки роли
     public function isChief(): bool
     {
         return $this->role === 'chief';
     }
 
-    public function isDoctor(): bool
+    public function episodes()
     {
-        return $this->role === 'doctor';
+        return $this->hasMany(Episode::class);
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (User $user) {
+            DB::transaction(function () use ($user) {
+                foreach ($user->episodes()->lazyById() as $episode) {
+                    $episode->delete();
+                }
+            });
+        });
     }
 }

@@ -10,7 +10,6 @@
             
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 
-                <!-- Верхняя панель с общей информацией -->
                 <div class="flex justify-between items-center mb-6 border-b pb-4">
                     <div>
                         <p class="text-sm text-gray-500">Врач: {{ $episode->user->name }}</p>
@@ -29,12 +28,17 @@
                     <div class="text-right">
                         <p class="text-sm text-gray-500">Итоговое качество</p>
                         <p class="text-3xl font-bold {{ $episode->quality_score >= 80 ? 'text-green-600' : ($episode->quality_score >= 60 ? 'text-yellow-600' : 'text-red-600') }}">
-                            {{ number_format($episode->quality_score, 1, ',', ' ') }}%
+                            {{ $episode->quality_score === null ? 'Недостаточно данных' : number_format($episode->quality_score, 1, ',', ' ').'%' }}
                         </p>
                     </div>
                 </div>
 
-                <!-- Таблица с результатами проверки -->
+                @if($episode->failure_reason)
+                    <p class="text-red-700">{{ $episode->failure_reason }}</p>
+                @endif
+                @foreach(($episode->analysis_warnings ?? []) as $warning)
+                    <p class="text-amber-700 mb-2">{{ $warning }}</p>
+                @endforeach
                 <h3 class="text-lg font-medium mb-4">Детализация по правилам</h3>
                 
                 @if($episode->check_results || $episode->extracted_facts)
@@ -49,7 +53,6 @@
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-200">
                             
-                            {{-- 1. Выводим результаты проверки правил (Категории) --}}
                             @foreach(($episode->check_results ?? []) as $result)
                                 @if(isset($result['status']) && $result['status'] != 'NOT_APPLICABLE')
                                 <tr>
@@ -58,7 +61,6 @@
                                     </td>
                                     <td class="px-4 py-2 text-sm text-gray-600 align-top">
                                         
-                                        {{-- ИЗМЕНЕНИЕ: Проверка на процедуры, чтобы убрать слово "Доза:" --}}
                                         @if(str_contains($result['drug'], 'Диагностика') || str_contains($result['drug'], 'Процедуры'))
                                             <div class="mb-1 font-medium text-gray-700">
                                                 {{ $result['dosage'] }}
@@ -90,6 +92,8 @@
                                             <span class="px-2 py-1 rounded text-xs bg-green-100 text-green-800 whitespace-nowrap inline-block">Соответствует</span>
                                         @elseif($result['status'] == 'NON_COMPLIANT')
                                             <span class="px-2 py-1 rounded text-xs bg-red-100 text-red-800 whitespace-nowrap inline-block">Не соответствует</span>
+                                        @elseif($result['status'] == 'REVIEW_REQUIRED')
+                                            <span class="text-amber-700">Требуется проверка врачом</span>
                                         @elseif($result['status'] == 'CATEGORY_MISSING_REQUIRED')
                                             <span class="px-2 py-1 rounded text-xs bg-orange-100 text-orange-800 whitespace-nowrap inline-block">Отсутствует обязательное</span>
                                         @endif
@@ -98,7 +102,6 @@
                                 @endif
                             @endforeach
 
-                            {{-- 2. Выводим найденные в эпикризе препараты и ПРОЦЕДУРЫ, которые НЕ попали в правила --}}
                             @foreach(($episode->extracted_facts ?? []) as $fact)
                                 @if(in_array($fact['fact_type'], ['drug', 'procedure']))
                                 
@@ -113,11 +116,11 @@
                                         @if($fact['fact_type'] == 'procedure')
                                             Процедура обнаружена в тексте эпикриза.
                                         @else
-                                            Препарат обнаружен в тексте, но не требуется по данному диагнозу.
+                                            Упоминание препарата в тексте. Статус: {{ $fact['assertion'] ?? 'present' }}.
                                         @endif
                                     </td>
                                     <td class="px-4 py-2 align-top">
-                                        <span class="px-2 py-1 rounded text-xs bg-gray-100 text-gray-500 whitespace-nowrap inline-block">Не применимо / Найдено</span>
+                                        <span class="px-2 py-1 rounded text-xs bg-gray-100 text-gray-500 whitespace-nowrap inline-block">Упоминание в документе</span>
                                     </td>
                                 </tr>
                                 @endif
@@ -133,7 +136,6 @@
                 <div class="mt-6 pt-4 border-t flex justify-between items-center">
                     <a href="{{ url()->previous() }}" class="text-blue-600 hover:text-blue-800 font-medium">&larr; Вернуться назад</a>
                     
-                    {{-- Кнопка скачивания ОТЧЕТА --}}
                     <a href="{{ route('episodes.export', $episode) }}" class="text-sm text-blue-600 hover:text-blue-900 flex items-center gap-1 font-medium">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />

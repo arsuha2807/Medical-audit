@@ -1,12 +1,9 @@
 @echo off
-echo Starting Docker with Qwen...
-cd /d C:\my_quality_checker
-docker-compose up -d
-echo Waiting for Ollama to start...
-timeout /t 10 /nobreak >nul
-echo Pulling Qwen model (first time ~4GB)...
-docker exec qwen_local ollama pull qwen2.5:7b
-echo Starting backend...
-cd backend
-python app.py
-pause
+setlocal
+cd /d "%~dp0"
+if not exist ".venv\Scripts\python.exe" (
+    echo Run: python -m venv .venv
+    echo Then: .venv\Scripts\python.exe -m pip install -r requirements.txt
+    exit /b 1
+)
+".venv\Scripts\python.exe" "backend-python\app.py"

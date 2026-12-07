@@ -8,7 +8,6 @@
     <div class="py-12">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
             
-            <!-- Форма загрузки -->
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg mb-6 p-6">
                 <h3 class="text-lg font-medium mb-4">Загрузить эпикризы (PDF)</h3>
                 
@@ -24,17 +23,19 @@
                         </button>
                     </div>
                     
-                    <!-- Список выбранных файлов -->
                     <div id="fileList" class="mt-4 text-sm text-gray-600 hidden">
                         <p class="font-medium">Выбрано файлов: <span id="fileCount">0</span></p>
                         <ul id="fileNames" class="list-disc pl-5 mt-2"></ul>
                     </div>
 
+                    <label class="block mt-3">Основной диагноз МКБ-10 (необязательно, для всех файлов)
+                        <input name="diagnosis_code" placeholder="I25.1" class="border rounded" value="{{ old('diagnosis_code') }}">
+                    </label>
+                    @error('diagnosis_code') <p class="text-red-600">{{ $message }}</p> @enderror
                     @error('files') <span class="text-red-500 text-sm mt-2 block">{{ $message }}</span> @enderror
                 </form>
 
                 @if (session('success'))
-                    {{-- Добавлен класс text-sm для уменьшения шрифта --}}
                     <div class="mt-4 p-2 bg-green-100 text-green-700 rounded border border-green-200 text-sm">
                         {{ session('success') }}
                     </div>
@@ -51,7 +52,6 @@
                 @endif
             </div>
 
-            <!-- Статистика -->
             <div class="grid grid-cols-2 gap-4 mb-6">
                 <div class="bg-white p-4 rounded shadow border-l-4 border-blue-500">
                     <div class="text-gray-500">Всего проверок</div>
@@ -59,11 +59,10 @@
                 </div>
                 <div class="bg-white p-4 rounded shadow border-l-4 border-green-500">
                     <div class="text-gray-500">Среднее качество</div>
-                    <div class="text-2xl font-bold text-green-600">{{ round($myStats->avg_score ?? 0, 1) }}%</div>
+                    <div class="text-2xl font-bold text-green-600">{{ $myStats->avg_score === null ? '—' : round($myStats->avg_score, 1).'%' }}</div>
                 </div>
             </div>
 
-            <!-- Список -->
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                 <div class="p-6 text-gray-900">
                     <table class="min-w-full divide-y divide-gray-200">
@@ -92,7 +91,7 @@
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full 
                                         {{ $ep->quality_score >= 80 ? 'bg-green-100 text-green-800' : ($ep->quality_score >= 60 ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800') }}">
-                                        {{ $ep->quality_score }}%
+                                        {{ $ep->quality_score === null ? '—' : $ep->quality_score.'%' }}
                                     </span>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">{{ $ep->created_at->format('d.m.Y H:i') }}</td>

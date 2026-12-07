@@ -39,7 +39,6 @@
                                     </span>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
-                                    <!-- Форма смены роли -->
                                     <form action="{{ route('admin.users.updateRole', $user) }}" method="POST" class="inline-block">
                                         @csrf
                                         @method('PATCH')
@@ -49,7 +48,6 @@
                                         </select>
                                     </form>
 
-                                    <!-- Кнопка удаления -->
                                     <form action="{{ route('admin.users.destroy', $user) }}" method="POST" class="inline-block" onsubmit="return confirm('Вы уверены?');">
                                         @csrf
                                         @method('DELETE')

@@ -27,7 +27,7 @@
                                 <div class="w-full bg-gray-200 rounded-full h-2.5">
                                     <div class="bg-blue-600 h-2.5 rounded-full" style="width: {{ $doctor->avg_score }}%"></div>
                                 </div>
-                                <span class="text-sm text-gray-600">{{ round($doctor->avg_score, 1) }}%</span>
+                                <span class="text-sm text-gray-600">{{ $doctor->avg_score === null ? '—' : round($doctor->avg_score, 1).'%' }}</span>
                             </td>
                         </tr>
                         @endforeach
@@ -57,7 +57,7 @@
                                 <td class="px-6 py-4 whitespace-nowrap">
                                      <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full 
                                         {{ $ep->quality_score >= 80 ? 'bg-green-100 text-green-800' : ($ep->quality_score >= 60 ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800') }}">
-                                        {{ $ep->quality_score }}%
+                                        {{ $ep->quality_score === null ? '—' : $ep->quality_score.'%' }}
                                     </span>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">

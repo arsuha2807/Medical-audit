@@ -35,7 +35,10 @@ return [
         ],
     ],
     'python_api' => [
-    'url' => env('PYTHON_API_URL', 'http://127.0.0.1:8000'),
+        'url' => env('PYTHON_API_URL', 'http://127.0.0.1:8001'),
+        'token' => env('PYTHON_API_TOKEN', ''),
+        'connect_timeout' => (int) env('PYTHON_CONNECT_TIMEOUT', 5),
+        'timeout' => (int) env('PYTHON_ANALYSIS_TIMEOUT', 120),
     ],
 
 ];

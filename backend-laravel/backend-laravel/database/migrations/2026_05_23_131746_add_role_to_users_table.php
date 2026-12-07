@@ -12,7 +12,6 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            // Добавляем поле role со значением по умолчанию 'doctor'
             $table->enum('role', ['doctor', 'chief'])->default('doctor')->after('email');
         });
     }

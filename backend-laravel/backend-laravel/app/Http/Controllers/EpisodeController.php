@@ -3,163 +3,87 @@
 namespace App\Http\Controllers;
 
 use App\Models\Episode;
-use App\Services\AuditService;
+use App\Services\EpisodeService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Barryvdh\DomPDF\Facade\Pdf;
-
+use RuntimeException;
 
 class EpisodeController extends Controller
 {
-    // Дашборд Врача
     public function doctorIndex()
     {
-        $user = Auth::user();
-        
-        // Статистика врача
-        $myStats = Episode::where('user_id', $user->id)
-            ->selectRaw('AVG(quality_score) as avg_score, COUNT(*) as total')
-            ->first();
-        
-        // Список эпикризов врача
-        $episodes = Episode::where('user_id', $user->id)->latest()->paginate(10);
-        
+        $myStats = Episode::where('user_id', Auth::id())
+            ->where('status', 'completed')
+            ->selectRaw('AVG(quality_score) as avg_score, COUNT(*) as total')->first();
+        $episodes = Episode::where('user_id', Auth::id())->latest()->paginate(10);
         return view('dashboard.doctor', compact('episodes', 'myStats'));
     }
 
-    // Дашборд Главврача
     public function chiefIndex()
     {
-        // Статистика по всем врачам
-        $doctorsStats = DB::table('episodes')
-            ->join('users', 'episodes.user_id', '=', 'users.id')
+        abort_unless(Auth::user()->isChief(), 403);
+        $doctorsStats = DB::table('episodes')->join('users', 'episodes.user_id', '=', 'users.id')
+            ->where('episodes.status', 'completed')
             ->select('users.name', DB::raw('AVG(episodes.quality_score) as avg_score'), DB::raw('COUNT(episodes.id) as total'))
-            ->groupBy('users.id', 'users.name')
-            ->orderBy('avg_score', 'desc')
-            ->get();
-
-        // Все эпикризы больницы
+            ->groupBy('users.id', 'users.name')->orderBy('avg_score', 'desc')->get();
         $episodes = Episode::with('user')->latest()->paginate(15);
-        
         return view('dashboard.chief', compact('doctorsStats', 'episodes'));
     }
 
-    // Загрузка и анализ файлов (поддержка множественной загрузки)
-    public function store(Request $request, AuditService $auditService)
+    public function store(Request $request, EpisodeService $episodeService)
     {
         $request->validate([
-            'files' => 'required|array',
-            'files.*' => 'required|mimes:pdf|max:10240' // Каждый файл макс 10MB
+            'files' => 'required|array|min:1|max:20',
+            'files.*' => 'required|file|mimes:pdf|max:10240',
+            'diagnosis_code' => ['nullable', 'string', 'regex:/^[A-Za-z]\\d{2}(?:\\.\\d{1,2})?$/'],
         ]);
-
-        $files = $request->file('files');
         $successCount = 0;
-        $failCount = 0;
         $errors = [];
-
-        foreach ($files as $file) {
+        $diagnosis = $request->filled('diagnosis_code') ? strtoupper($request->input('diagnosis_code')) : null;
+        foreach ($request->file('files') as $file) {
             try {
-                // Сохраняем файл
-                $path = $file->store('epicrisis');
-
-                // Создаем запись в БД
-                $episode = Episode::create([
-                    'user_id' => Auth::id(),
-                    'filename' => $file->getClientOriginalName(),
-                    'status' => 'pending',
-                    'file_path' => $path,
-                ]);
-
-                // Отправляем в Python
-                $result = $auditService->analyze($file);
-
-                // Обновляем результат
-                $episode->update([
-                    'diagnosis_code' => $result['diagnosis'] ?? 'Unknown',
-                    'quality_score' => $result['quality_score'] ?? 0,
-                    'extracted_facts' => $result['extracted_facts'] ?? [],
-                    'check_results' => $result['results'] ?? [],
-                    'status' => 'completed'
-                ]);
-
+                $episodeService->analyze($file, (int) Auth::id(), $diagnosis);
                 $successCount++;
-
-            } catch (\Exception $e) {
-                $failCount++;
-                $errors[] = "Ошибка в файле {$file->getClientOriginalName()}: " . $e->getMessage();
-                
-                // Если запись создалась, помечаем как failed
-                if (isset($episode)) {
-                    $episode->update(['status' => 'failed']);
-                }
+            } catch (RuntimeException $error) {
+                $errors[] = 'Ошибка в файле '.$file->getClientOriginalName().': '.$error->getMessage();
             }
         }
-
-        // Формируем сообщение
-        $message = "Обработано файлов: " . count($files) . ". Успешно: {$successCount}.";
-        if ($failCount > 0) {
-            $message .= " Ошибок: {$failCount}.";
-        }
-
-        return redirect()->back()->with('success', $message)->withErrors($errors);
+        $response = back()->with('success', 'Обработано файлов: '.count($request->file('files')).'. Успешно: '.$successCount.'. Ошибок: '.count($errors).'.');
+        return $errors ? $response->withErrors($errors) : $response;
     }
 
-    // Просмотр конкретного эпикриза
+    private function assertAccess(Episode $episode): void
+    {
+        abort_unless((int) Auth::id() === (int) $episode->user_id || Auth::user()->isChief(), 403);
+    }
+
     public function show(Episode $episode)
     {
-        // Проверка прав: либо это мой эпикриз, либо я главврач
-        if (Auth::id() !== $episode->user_id && !Auth::user()->isChief()) {
-            abort(403);
-        }
+        $this->assertAccess($episode);
         return view('episodes.show', compact('episode'));
     }
 
     public function download(Episode $episode)
     {
-        // Проверка прав (чтобы чужие файлы не качали)
-        if (Auth::id() !== $episode->user_id && !Auth::user()->isChief()) {
-            abort(403);
-        }
-
-        return Storage::download($episode->file_path, $episode->filename);
+        $this->assertAccess($episode);
+        abort_unless($episode->file_path && Storage::disk('local')->exists($episode->file_path), 404);
+        return Storage::disk('local')->download($episode->file_path, $episode->filename);
     }
-    
+
     public function destroy(Episode $episode)
     {
-        // Проверка прав: удалять может только владелец или главврач
-        if (Auth::id() !== $episode->user_id && !Auth::user()->isChief()) {
-            abort(403);
-        }
-
-        // Удаляем физический файл с диска
-        if ($episode->file_path && Storage::exists($episode->file_path)) {
-            Storage::delete($episode->file_path);
-        }
-
-        // Удаляем запись из базы данных
+        $this->assertAccess($episode);
         $episode->delete();
-
-        return redirect()->back()->with('success', 'Эпикриз успешно удален.');
+        return back()->with('success', 'Эпикриз успешно удалён.');
     }
-    
+
     public function export(Episode $episode)
     {
-        // Проверка прав
-        if (Auth::id() !== $episode->user_id && !Auth::user()->isChief()) {
-            abort(403);
-        }
-
-        $data = [
-            'episode' => $episode,
-        ];
-
-        $pdf = Pdf::loadView('episodes.report', $data);
-        
-        // Настраиваем имя файла
-        $filename = "Otchet_{$episode->diagnosis_code}_" . date('d.m.Y') . ".pdf";
-
-        return $pdf->download($filename);
+        $this->assertAccess($episode);
+        return Pdf::loadView('episodes.report', ['episode' => $episode])
+            ->download('Otchet_'.($episode->diagnosis_code ?? 'unknown').'_'.date('d.m.Y').'.pdf');
     }
 }

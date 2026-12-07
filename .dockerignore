@@ -1,0 +1,14 @@
+.git
+.venv
+.cache
+.pytest_cache
+pytest-cache-files-*
+tmp
+**/node_modules
+**/vendor
+**/.env
+**/storage
+**/uploads
+**/__pycache__
+tests
+docs

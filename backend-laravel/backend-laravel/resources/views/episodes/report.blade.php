@@ -39,12 +39,15 @@
             <div class="info-cell"><span class="label">Дата проверки:</span> {{ $episode->created_at->format('d.m.Y H:i') }}</div>
             <div class="info-cell"><span class="label">Итоговое качество:</span> 
                 <span style="font-size: 14px; font-weight: bold; color: {{ $episode->quality_score >= 80 ? '#16a34a' : ($episode->quality_score >= 60 ? '#ca8a04' : '#dc2626') }}">
-                    {{ $episode->quality_score }}%
+                    {{ $episode->quality_score === null ? 'Недостаточно данных' : $episode->quality_score.'%' }}
                 </span>
             </div>
         </div>
     </div>
 
+    @foreach(($episode->analysis_warnings ?? []) as $warning)
+        <p>{{ $warning }}</p>
+    @endforeach
     <h3>Детализация по правилам</h3>
     <table>
         <thead>
@@ -70,6 +73,8 @@
                             <span class="status-ok">Соответствует</span>
                         @elseif($result['status'] == 'NON_COMPLIANT')
                             <span class="status-fail">Не соответствует</span>
+                        @elseif($result['status'] == 'REVIEW_REQUIRED')
+                            <span class="status-warn">Требуется проверка врачом</span>
                         @elseif($result['status'] == 'CATEGORY_MISSING_REQUIRED')
                             <span class="status-warn">Отсутствует обязательное</span>
                         @else

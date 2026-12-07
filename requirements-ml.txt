@@ -1,0 +1,3 @@
+-r requirements.txt
+# Requires ENABLE_GLINER=true and a local model in GLINER_MODEL_DIR.
+gliner>=0.2.21,<1.0

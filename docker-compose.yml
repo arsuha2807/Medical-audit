@@ -1,9 +1,26 @@
-version: '3.8'
 services:
-  ollama:
-    image: ollama/ollama:latest
-    container_name: qwen_local
-    volumes:
-      - ./ollama_data:/root/.ollama
+  analyzer:
+    build:
+      context: .
+      dockerfile: backend-python/Dockerfile
     ports:
-      - "11434:11434"
+      - "127.0.0.1:8001:8001"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8001
+      PYTHON_API_TOKEN: ${PYTHON_API_TOKEN:-}
+      MAX_CONCURRENT_ANALYSES: 2
+      ANALYSIS_TIMEOUT_SECONDS: 60
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 2.0
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

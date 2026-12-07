@@ -7,14 +7,12 @@
     <form method="POST" action="{{ route('register') }}" class="space-y-5">
         @csrf
 
-        <!-- Name -->
         <div>
             <x-input-label for="name" :value="__('ФИО')" />
             <x-text-input id="name" class="block mt-1 w-full" type="text" name="name" :value="old('name')" required autofocus autocomplete="name" />
             <x-input-error :messages="$errors->get('name')" class="mt-2" />
         </div>
 
-        <!-- Email Address -->
         <div>
             <x-input-label for="email" :value="__('Email')" />
             <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email')" required autocomplete="username" />
@@ -22,7 +20,6 @@
         </div>
 
 
-        <!-- Password -->
         <div>
             <x-input-label for="password" :value="__('Пароль')" />
             <x-text-input id="password" class="block mt-1 w-full"
@@ -32,7 +29,6 @@
             <x-input-error :messages="$errors->get('password')" class="mt-2" />
         </div>
 
-        <!-- Confirm Password -->
         <div>
             <x-input-label for="password_confirmation" :value="__('Подтвердите пароль')" />
             <x-text-input id="password_confirmation" class="block mt-1 w-full"
