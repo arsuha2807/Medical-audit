@@ -1,0 +1,11 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.guideline-text { line-height: 1.7; overflow-wrap: anywhere; }
+.guideline-text p, .guideline-text ul, .guideline-text ol, .guideline-text table { margin: .75rem 0; }
+.guideline-text ul { list-style: disc; padding-left: 1.5rem; }
+.guideline-text ol { list-style: decimal; padding-left: 1.5rem; }
+.guideline-text h1, .guideline-text h2, .guideline-text h3, .guideline-text h4 { font-weight: 600; margin: 1rem 0 .5rem; }
+.guideline-text table { border-collapse: collapse; width: 100%; }
+.guideline-text td, .guideline-text th { border: 1px solid #d1d5db; padding: .5rem; vertical-align: top; }

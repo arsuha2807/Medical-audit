@@ -29,17 +29,23 @@ vendor/
 # Databases and documents
 *.db
 *.db-*
-*.sqlite
-*.sqlite3
-*.sqlite-*
-*.sqlite3-*
+*.dump
+*.tar
+*.zip
+*.rar
+*.7z
 *.pdf
 uploads/
+/backend-laravel/database/*
+!/backend-laravel/database/migrations/
+!/backend-laravel/database/factories/
+!/backend-laravel/database/seeders/
 
 # Models and runtime
 ollama_data/
 *.gguf
 *.safetensors
+/model-input/
 *.pt
 *.pth
 *.log
@@ -59,3 +65,8 @@ ollama_data/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local tests and their configuration
+/tests/
+/backend-laravel/tests/
+/backend-laravel/phpunit.xml

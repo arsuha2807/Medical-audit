@@ -1,26 +1,181 @@
+x-web-env: &web-env
+      APP_NAME: МедАудит
+      APP_ENV: production
+      APP_DEBUG: 'false'
+      APP_KEY: ${APP_KEY:?Run start.bat or start.sh}
+      APP_URL: ${APP_URL:-http://localhost:18081}
+      APP_LOCALE: ru
+      APP_FALLBACK_LOCALE: ru
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: medaudit
+      DB_USERNAME: medaudit
+      DB_PASSWORD: ${DB_PASSWORD:?Run start.bat or start.sh}
+      SESSION_DRIVER: database
+      SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-false}
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+      DB_QUEUE_RETRY_AFTER: 180
+      PYTHON_API_URL: http://analyzer:8001
+      PYTHON_API_TOKEN: ${PYTHON_API_TOKEN:?Run start.bat or start.sh}
+      PYTHON_ANALYSIS_TIMEOUT: 120
+      LOG_CHANNEL: stderr
+name: ${COMPOSE_PROJECT_NAME:-medical-audit}
 services:
-  analyzer:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: medaudit
+      POSTGRES_USER: medaudit
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run start.bat or start.sh}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'PGPASSWORD="$$POSTGRES_PASSWORD" psql -h db -U medaudit -d medaudit -tAc "SELECT 1" >/dev/null']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  migrate:
+    image: ${COMPOSE_PROJECT_NAME:-medical-audit}-web:local
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    environment:
+      <<: *web-env
+      INITIAL_DOCTOR_PASSWORD: ${INITIAL_DOCTOR_PASSWORD:-}
+      INITIAL_CHIEF_PASSWORD: ${INITIAL_CHIEF_PASSWORD:-}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: [php, artisan, migrate, --force, --seed]
+    restart: 'no'
+  permissions:
+    image: postgres:17-alpine
+    environment:
+      PGHOST: db
+      PGDATABASE: medaudit
+      PGUSER: medaudit
+      PGPASSWORD: ${DB_PASSWORD:?Run start.bat or start.sh}
+      WEB_DB_PASSWORD: ${WEB_DB_PASSWORD:?Run start.bat or start.sh}
+      ANALYZER_DB_PASSWORD: ${ANALYZER_DB_PASSWORD:?Run start.bat or start.sh}
+      KNOWLEDGE_DB_PASSWORD: ${KNOWLEDGE_DB_PASSWORD:?Run start.bat or start.sh}
+    volumes:
+      - ./docker/postgresql/permissions.sql:/permissions.sql:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: [psql, -f, /permissions.sql]
+    restart: 'no'
+  model-setup:
+    image: ${COMPOSE_PROJECT_NAME:-medical-audit}-python:local
     build:
       context: .
       dockerfile: backend-python/Dockerfile
-    ports:
-      - "127.0.0.1:8001:8001"
+    user: '0:0'
+    environment:
+      HF_HOME: /models/cache
+      GLINER_MODEL_DIR: /models/gliner
+      TOKENIZERS_PARALLELISM: 'false'
+    volumes:
+      - models_data:/models
+    entrypoint: [python, -m, models.setup]
+    restart: 'no'
+  analyzer:
+    image: ${COMPOSE_PROJECT_NAME:-medical-audit}-python:local
     environment:
       HOST: 0.0.0.0
       PORT: 8001
-      PYTHON_API_TOKEN: ${PYTHON_API_TOKEN:-}
-      MAX_CONCURRENT_ANALYSES: 2
-      ANALYSIS_TIMEOUT_SECONDS: 60
+      PYTHON_API_TOKEN: ${PYTHON_API_TOKEN:?Run start.bat or start.sh}
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: medaudit
+      PGUSER: medaudit_analyzer
+      PGPASSWORD: ${ANALYZER_DB_PASSWORD:?Run start.bat or start.sh}
+      MAX_CONCURRENT_ANALYSES: ${MAX_CONCURRENT_ANALYSES:-1}
+      ANALYSIS_TIMEOUT_SECONDS: 90
+      ENABLE_GLINER: 'true'
+      ENABLE_TRAINED_NER: ${ENABLE_TRAINED_NER:-false}
+      RUBERT_MODEL_DIR: /trained/rubert
+      TRAINED_GLINER_MODEL_DIR: /trained/gliner
+      GLINER_MODEL_DIR: /models/gliner
+      HF_HOME: /tmp/huggingface
+      HF_HUB_OFFLINE: '1'
+      TRANSFORMERS_OFFLINE: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+    volumes:
+      - models_data:/models:ro
+      - ./model-input:/trained:ro
+    depends_on:
+      permissions:
+        condition: service_completed_successfully
+      model-setup:
+        condition: service_completed_successfully
     restart: unless-stopped
-    mem_limit: 1g
-    cpus: 2.0
-    pids_limit: 128
-    read_only: true
-    tmpfs:
-      - /tmp:size=64m,mode=1777
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
-      interval: 30s
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=5)"]
+      start_period: 180s
+      interval: 10s
+      timeout: 6s
+      retries: 30
+  knowledge:
+    image: ${COMPOSE_PROJECT_NAME:-medical-audit}-python:local
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: medaudit
+      PGUSER: medaudit_knowledge
+      PGPASSWORD: ${KNOWLEDGE_DB_PASSWORD:?Run start.bat or start.sh}
+      AUTO_IMPORT_GUIDELINES: ${AUTO_IMPORT_GUIDELINES:-true}
+      GUIDELINE_DIR: /var/lib/medaudit/guidelines
+    volumes:
+      - guideline_data:/var/lib/medaudit/guidelines
+    depends_on:
+      permissions:
+        condition: service_completed_successfully
+    entrypoint: [python, -m, guidelines.worker]
+    restart: unless-stopped
+  web:
+    image: ${COMPOSE_PROJECT_NAME:-medical-audit}-web:local
+    environment:
+      <<: *web-env
+      DB_USERNAME: medaudit_web
+      DB_PASSWORD: ${WEB_DB_PASSWORD:?Run start.bat or start.sh}
+    ports:
+      - '${BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-18081}:80'
+    volumes:
+      - documents:/var/www/html/storage/app/private
+      - guideline_data:/var/lib/medaudit/guidelines:ro
+    depends_on:
+      permissions:
+        condition: service_completed_successfully
+      analyzer:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, curl, -fsS, 'http://localhost/health']
+      interval: 10s
       timeout: 5s
-      retries: 3
-      start_period: 10s
+      retries: 20
+  worker:
+    image: ${COMPOSE_PROJECT_NAME:-medical-audit}-web:local
+    environment:
+      <<: *web-env
+      DB_USERNAME: medaudit_web
+      DB_PASSWORD: ${WEB_DB_PASSWORD:?Run start.bat or start.sh}
+    user: '33:33'
+    command: [php, artisan, 'queue:work', database, '--sleep=1', '--tries=1', '--timeout=135']
+    stop_signal: SIGTERM # The shared Apache image defaults to SIGWINCH.
+    stop_grace_period: 145s
+    volumes:
+      - documents:/var/www/html/storage/app/private
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  postgres_data:
+  documents:
+  guideline_data:
+  models_data:
